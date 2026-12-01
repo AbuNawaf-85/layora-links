@@ -24,7 +24,7 @@
     qr: 'رمز QR', instagram: 'إنستغرام', instagram_ads: 'إعلان إنستغرام',
     facebook: 'فيسبوك', facebook_ads: 'إعلان فيسبوك',
     tiktok: 'تيك توك', tiktok_ads: 'إعلان تيك توك',
-    snapchat: 'سناب شات', snapchat_ads: 'إعلان سناب شات', unknown: 'غير معروف'
+    snapchat: 'سناب شات', snapchat_ads: 'إعلان سناب شات', chatgpt: 'ChatGPT', unknown: 'غير معروف'
   };
   var SERVICE_LABELS = {
     flowers: 'الورد والهدايا', events: 'المناسبات والحفلات', bridal: 'شبكات العرايس',
@@ -49,6 +49,7 @@
     if (['gclid', 'gbraid', 'wbraid'].some(function (key) { return plausibleClickId(params.get(key)); })) return 'google_ads';
     var src = tagValue(params.get('utm_source'));
     var medium = tagValue(params.get('utm_medium'));
+    if (src === 'chatgpt') return 'chatgpt';
     if (src === 'qr' || medium === 'qr') return 'qr';
     if (['google_maps', 'googlemaps'].indexOf(src) >= 0) return 'google_maps';
     if (src === 'google' && medium === 'organic' && tagValue(params.get('utm_campaign')) === 'google_business_profile') return 'google_maps';
@@ -66,7 +67,7 @@
     if (['http:', 'https:'].indexOf(ref.protocol) < 0 || ref.username || ref.password || ref.origin === current.origin) return null;
     var host = ref.hostname.toLowerCase().replace(/\.$/, '');
     function onDomain(domain) { return host === domain || host.slice(-(domain.length + 1)) === '.' + domain; }
-    var platforms = {instagram: ['instagram.com'], facebook: ['facebook.com', 'fb.com', 'fb.me'], tiktok: ['tiktok.com'], snapchat: ['snapchat.com']};
+    var platforms = {chatgpt: ['chatgpt.com'], instagram: ['instagram.com'], facebook: ['facebook.com', 'fb.com', 'fb.me'], tiktok: ['tiktok.com'], snapchat: ['snapchat.com']};
     var names = Object.keys(platforms);
     for (var i = 0; i < names.length; i++) if (platforms[names[i]].some(onDomain)) return names[i];
     // Deliberately bounded: unknown Google country domains remain unknown rather than guessed.
@@ -87,52 +88,53 @@
     if (legacy.source === 'google_organic') return 'google_search';
     return knownSource(legacy.source) ? legacy.source : null;
   }
-  function resolveSource(params, referrer, currentUrl, saved, legacy) {
-    var latest = sourceFromQuery(params) || sourceFromReferrer(referrer, currentUrl);
-    if (latest) return latest;
-    if (saved && saved.version === 2 && knownSource(saved.source)) return saved.source;
-    return legacySource(legacy) || 'unknown';
+  function safeEntry(value) {
+    return typeof value === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(value) ? value : '';
   }
-  function formatWhatsAppAttribution(message, ref, sourceCode, serviceCode) {
-    var sourceLabel = SOURCE_LABELS[sourceCode] || SOURCE_LABELS.unknown;
-    var serviceLabel = SERVICE_LABELS[serviceCode] || SERVICE_LABELS.general;
-    var lines = String(message || '').split(/\r?\n/);
-    // Remove only the exact legacy machine format, never arbitrary customer text.
-    var oldRef = /^\s*مرجع الاستفسار:\s*LY-[A-Fa-f0-9]{8,16}\s*\|\s*(?:google|direct|other|google_ads|google_search|google_organic|google_maps|qr|instagram(?:_ads)?|facebook(?:_ads)?|tiktok(?:_ads)?|snapchat(?:_ads)?|unknown)\s*\|\s*(?:flowers|events|bridal|kosha|custom-gift|secret-gift|general)\s*$/;
-    lines = lines.filter(function (line) { return !oldRef.test(line); });
-    // Recognize only exact managed 3-line blocks, preserving surrounding text.
-    function managedFooter(at) {
-      return at >= 0 && /^مصدر الوصول: /.test(lines[at]) && /^الخدمة: /.test(lines[at + 1]) &&
-        /^مرجع الاستفسار: LY-[A-Fa-f0-9]{8,16}$/.test(lines[at + 2]) &&
-        Object.keys(SOURCE_LABELS).some(function (key) { return lines[at] === 'مصدر الوصول: ' + SOURCE_LABELS[key]; }) &&
-        Object.keys(SERVICE_LABELS).some(function (key) { return lines[at + 1] === 'الخدمة: ' + SERVICE_LABELS[key]; });
+  function resolveAttribution(params, referrer, currentUrl, saved, legacy) {
+    var explicit = sourceFromQuery(params);
+    var latest = explicit || sourceFromReferrer(referrer, currentUrl);
+    if (latest) return {source: latest, entry: explicit ? safeEntry(params.get('utm_content')) : ''};
+    if (saved && saved.version === 2 && knownSource(saved.source)) return {source: saved.source, entry: safeEntry(saved.entry)};
+    return {source: legacySource(legacy) || 'unknown', entry: ''};
+  }
+  function referralCode(placement) {
+    var channel = source === 'unknown' ? 'website' : source;
+    var host = window.location.hostname.toLowerCase().replace(/^www\./, '');
+    var path = window.location.pathname;
+    if (path === '/index.html') path = '/';
+    else if (path === '/services' || path === '/services/') path = '/services.html';
+    else if (path.length > 1) path = path.replace(/\/$/, '');
+    var canonical = 'v1|' + host + '|' + path + '|' + placement + (entry ? '@' + entry : '') + '|' + channel;
+    var hash = 0x811c9dc5;
+    for (var i = 0; i < canonical.length; i++) {
+      hash = Math.imul(hash ^ canonical.charCodeAt(i), 0x01000193) >>> 0;
     }
-    for (var i = 0; i <= lines.length - 3; i++) {
-      if (!managedFooter(i)) continue;
-      var start = i > 0 && lines[i - 1] === '' ? i - 1 : i;
-      lines.splice(start, 3 + (start < i ? 1 : 0));
-      i = Math.max(-1, start - 1);
-    }
-    var body = lines.join('\n');
-    return body + (body ? '\n\n' : '') + 'مصدر الوصول: ' + sourceLabel + '\nالخدمة: ' + serviceLabel + '\nمرجع الاستفسار: ' + ref;
+    return 'LY-' + hash.toString(16).padStart(8, '0').toUpperCase();
+  }
+  function formatWhatsAppAttribution(message, ref, placement) {
+    return message + '\n\nكود الإحالة: ' + referralCode(placement) +
+      '\nمرجع الاستفسار: ' + ref;
   }
   // END SHARED ATTRIBUTION V1.0.2
   function storedObject(key) {
     try { var value = JSON.parse(get(key) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
     catch (_) { return {}; }
   }
-  var source = resolveSource(query, document.referrer || '', window.location.href,
+  var attribution = resolveAttribution(query, document.referrer || '', window.location.href,
     storedObject('layora-attribution-v2'), storedObject('layora-attribution-v1'));
-  // Store the resolved channel only. Existing v1 data remains readable for migration.
-  set('layora-attribution-v2',JSON.stringify({version:2,source:source}));
+  var source = attribution.source;
+  var entry = attribution.entry;
+  // Store the allowlisted channel and sanitized entry; no raw click IDs or searches.
+  set('layora-attribution-v2',JSON.stringify({version:2,source:source,entry:entry}));
   function whatsappUrl(svc, details) {
     svc=service(svc);details=details||{};
-    var lines=['مرحبًا لايورا، أرغب بالاستفسار عن '+SERVICES[svc]+'.'];
+    var lines=['مرحبًا لايورا، أرغب بالاستفسار عن خدماتكم.'];
     if (/^\d{4}-\d{2}-\d{2}$/.test(details.date||'')) lines.push('تاريخ المناسبة: '+details.date);
     var allowedBudgets=['أقل من 250 ريال','250–500 ريال','500–1000 ريال','أكثر من 1000 ريال'];
     if(allowedBudgets.indexOf(details.budget)>=0) lines.push('الميزانية التقريبية: '+details.budget);
     // Never put gclid, raw keyword/search parameters, personal details, or a full URL in the message.
-    return 'https://wa.me/966552313250?text='+encodeURIComponent(formatWhatsAppAttribution(lines.join('\n'),reference,source,svc));
+    return 'https://wa.me/966552313250?text='+encodeURIComponent(formatWhatsAppAttribution(lines.join('\n'),reference,details.placement || 'form-'+svc));
   }
   function track(action, svc) {
     if(measurementQa)return;
@@ -147,7 +149,25 @@
     set(key,'1');
   }
   function enhanceLinks(root) {
-    (root||document).querySelectorAll('a[data-action="whatsapp"]').forEach(function(a){a.href=whatsappUrl(a.dataset.service);});
+    (root||document).querySelectorAll('a[data-action="whatsapp"]').forEach(function(a){a.href=whatsappUrl(a.dataset.service,{placement:a.dataset.referralPlacement});});
+    // Retain only reviewed campaign tags when a linkhub link leads to the main site.
+    // Existing explicit destination tags win; private click IDs never cross origins.
+    (root||document).querySelectorAll('a[href]').forEach(function(a){
+      var url;
+      try { url=new URL(a.href,window.location.href); } catch (_) { return; }
+      if(url.protocol!=='https:' || url.hostname.toLowerCase().replace(/^www\./,'')!=='layora.sa' || url.username || url.password || source==='unknown')return;
+      var social=/^(instagram|facebook|tiktok|snapchat)(?:_ads)?$/.test(source);
+      var medium=source==='google_ads'?'cpc':social?(source.endsWith('_ads')?'paid_social':'organic_social'):source==='qr'?'offline':source==='google' || source==='chatgpt'?'referral':'organic';
+      var incomingMedium=tagValue(query.get('utm_medium'));
+      var taggedSource=/^google(?:_ads|_search)?$/.test(source)?'google':source.replace(/_ads$/,'');
+      if(sourceFromQuery(query) && ['cpc','ppc','paid','paid_search','paidsearch','sem','paid_social','paidsocial','display','organic_social','organic','organic_search','search','referral','offline','qr'].indexOf(incomingMedium)>=0){
+        var candidate=new URLSearchParams({utm_source:taggedSource,utm_medium:incomingMedium,utm_campaign:safeEntry(query.get('utm_campaign'))});
+        if(sourceFromQuery(candidate)===source)medium=incomingMedium;
+      }
+      var tags={utm_source:taggedSource,utm_medium:medium,utm_campaign:safeEntry(query.get('utm_campaign'))||'always_on',utm_content:entry||safeEntry(a.dataset.referralPlacement)||'linkhub-website'};
+      Object.keys(tags).forEach(function(key){if(!url.searchParams.has(key))url.searchParams.set(key,tags[key]);});
+      a.href=url.toString();
+    });
   }
   enhanceLinks();
   document.addEventListener('click',function(event){
@@ -155,9 +175,10 @@
     var link=event.target.closest && event.target.closest('a[data-action]');
     if(!link)return;
     var action=link.dataset.action,svc=service(link.dataset.service);
-    if(action==='whatsapp') link.href=whatsappUrl(svc);
+    if(action==='whatsapp') link.href=whatsappUrl(svc,{placement:link.dataset.referralPlacement});
     track(action,svc);
   });
-  window.LayoraTracking={whatsappUrl:whatsappUrl,track:track,enhanceLinks:enhanceLinks,service:service,serviceNames:SERVICES};
+  window.LayoraTracking={entry:entry,referralCode:referralCode,whatsappUrl:whatsappUrl,track:track,enhanceLinks:enhanceLinks,service:service,serviceNames:SERVICES};
 })();
+
 

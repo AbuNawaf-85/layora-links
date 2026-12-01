@@ -14,13 +14,15 @@
       event.preventDefault();
       if(!form.reportValidity())return;
       var svc=tracking.service(select.value);
-      var url=tracking.whatsappUrl(svc,{date:dateInput.value,budget:document.getElementById('request-budget').value});
+      var placement='form-'+svc;
+      var url=tracking.whatsappUrl(svc,{placement:placement,date:dateInput.value,budget:document.getElementById('request-budget').value});
       tracking.track('whatsapp',svc);
       // A direct user submission opens a prefilled draft, never sends a message.
       window.open(url,'_blank','noopener,noreferrer');
       // An explicit fallback link remains available if browser popup policies block the window.
       var fallback=document.getElementById('whatsapp-fallback');
       if(!fallback){fallback=document.createElement('a');fallback.id='whatsapp-fallback';fallback.className='text-link full';fallback.target='_blank';fallback.rel='noopener noreferrer';fallback.textContent='إذا لم يفتح واتساب، اضغط هنا لفتح رسالتك';form.appendChild(fallback);}
+      fallback.dataset.referralPlacement=placement;
       fallback.href=url;
     });
   }
@@ -38,7 +40,8 @@
       var img=document.createElement('img');img.src=item.src;img.alt=item.alt;img.loading='lazy';img.decoding='async';
       var caption=document.createElement('figcaption');var title=document.createElement('span');title.textContent=item.title;
       var link=document.createElement('a');link.textContent='استفسر عن هذه الخدمة';link.target='_blank';link.rel='noopener noreferrer';link.dataset.action='whatsapp';link.dataset.service=item.service;
-      link.href=tracking?tracking.whatsappUrl(item.service):'https://wa.me/966552313250';caption.append(title,link);figure.append(img,caption);grid.appendChild(figure);
+      link.dataset.referralPlacement='portfolio-'+item.src.replace(/^assets\/work\//,'');
+      link.href=tracking?tracking.whatsappUrl(item.service,{placement:link.dataset.referralPlacement}):'https://wa.me/966552313250';caption.append(title,link);figure.append(img,caption);grid.appendChild(figure);
     });
     section.querySelectorAll('[data-filter]').forEach(function(button){button.addEventListener('click',function(){
       section.querySelectorAll('[data-filter]').forEach(function(b){var active=b===button;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
@@ -48,3 +51,4 @@
     });});
   }
 })();
+
