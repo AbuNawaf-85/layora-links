@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تواصل مع لايورا</title>
+</head>
+<body>
+  <p>جارٍ فتح واتساب لايورا. <a id="whatsapp-link" href="https://wa.me/966552313250?text=%D9%85%D8%B1%D8%AD%D8%A8%D9%8B%D8%A7%20%D9%84%D8%A7%D9%8A%D9%88%D8%B1%D8%A7%D8%8C%20%D8%A3%D8%B1%D8%BA%D8%A8%20%D8%A8%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%20%D8%B9%D9%86%20%D8%AE%D8%AF%D9%85%D8%A7%D8%AA%D9%83%D9%85.%0A%0A%D9%83%D9%88%D8%AF%20%D8%A7%D9%84%D8%A5%D8%AD%D8%A7%D9%84%D8%A9%3A%20LY-TT-F4BE2E6B">افتح الرسالة على واتساب</a>.</p>
+  <script>
+    (function () {
+      'use strict';
+      var reference = null;
+      try { reference = window.sessionStorage.getItem('layora-request-reference'); } catch (_) {}
+      if (!/^LY-[A-F0-9]{8,16}$/.test(reference || '')) {
+        var bytes = new Uint8Array(8);
+        var randomFilled = false;
+        try {
+          if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+            window.crypto.getRandomValues(bytes);
+            randomFilled = true;
+          }
+        } catch (_) {}
+        if (!randomFilled) {
+          for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+        }
+        reference = 'LY-' + Array.from(bytes).map(function (n) {
+          return n.toString(16).padStart(2, '0');
+        }).join('').toUpperCase();
+      }
+      try { window.sessionStorage.setItem('layora-request-reference', reference); } catch (_) {}
+      var message = 'مرحبًا لايورا، أرغب بالاستفسار عن خدماتكم.\n\nكود الإحالة: LY-TT-F4BE2E6B\nمرجع الاستفسار: ' + reference;
+      var destination = 'https://wa.me/966552313250?text=' + encodeURIComponent(message);
+      var link = document.getElementById('whatsapp-link');
+      if (link) link.href = destination;
+      window.location.replace(destination);
+    })();
+  </script>
+</body>
+</html>
