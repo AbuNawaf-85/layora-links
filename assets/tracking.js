@@ -98,6 +98,8 @@
     if (saved && saved.version === 2 && knownSource(saved.source)) return {source: saved.source, entry: safeEntry(saved.entry)};
     return {source: legacySource(legacy) || 'unknown', entry: ''};
   }
+  // Display-only prefixes from readable-source-prefixes.json; v1 hash keys stay unchanged.
+  var SOURCE_PREFIXES = {"website":"WEB","unknown":"WEB","google":"GG","google_ads":"GA","google_search":"GS","google_maps":"GM","qr":"QR","instagram":"IG","instagram_ads":"IGA","facebook":"FB","facebook_ads":"FBA","tiktok":"TT","tiktok_ads":"TTA","snapchat":"SN","snapchat_ads":"SNA","chatgpt":"CG","chatgpt_ads":"CGA"};
   function referralCode(placement) {
     var channel = source === 'unknown' ? 'website' : source;
     var host = window.location.hostname.toLowerCase().replace(/^www\./, '');
@@ -110,7 +112,7 @@
     for (var i = 0; i < canonical.length; i++) {
       hash = Math.imul(hash ^ canonical.charCodeAt(i), 0x01000193) >>> 0;
     }
-    return 'LY-' + hash.toString(16).padStart(8, '0').toUpperCase();
+    return 'LY-' + (SOURCE_PREFIXES[source] || SOURCE_PREFIXES.unknown) + '-' + hash.toString(16).padStart(8, '0').toUpperCase();
   }
   function formatWhatsAppAttribution(message, ref, placement) {
     return message + '\n\nكود الإحالة: ' + referralCode(placement) +
